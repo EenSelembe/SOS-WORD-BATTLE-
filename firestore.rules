@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    match /wordRooms/{roomId} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.host == request.auth.uid
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.status == 'waiting';
+      allow update: if signedIn()
+        && resource.data.host == request.auth.uid
+        && request.resource.data.host == resource.data.host;
+      allow delete: if signedIn() && resource.data.host == request.auth.uid;
+      match /requests/{playerId} {
+        function isHost() {
+          return signedIn() && get(/databases/$(database)/documents/wordRooms/$(roomId)).data.host == request.auth.uid;
+        }
+        allow get: if signedIn() && (request.auth.uid == playerId || isHost());
+        allow list: if isHost();
+        allow create, update: if signedIn()
+          && request.auth.uid == playerId
+          && exists(/databases/$(database)/documents/wordRooms/$(roomId));
+        allow delete: if isHost();
+      }
+    }
+  }
+}
